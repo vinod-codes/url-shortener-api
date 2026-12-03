@@ -71,3 +71,29 @@ function createDatabase(dbPath) {
   `);
   return db;
 }
+
+/**
+ * In-memory rate limiter: at most `max` requests per `windowMs` per IP.
+ * Counters live in a Map and are reset when the window rolls over, so no
+ * cleanup job is needed. Over the limit -> 429 with a Retry-After header
+ * (in seconds) telling the client when it may try again.
+ */
+function rateLimiter({ windowMs = 60_000, max = 30 } = {}) {
+  const hits = new Map(); // ip -> { count, windowStart }
+  return (req, res, next) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    let entry = hits.get(ip);
+    if (!entry || now - entry.windowStart >= windowMs) {
+      entry = { count: 0, windowStart: now };
+      hits.set(ip, entry);
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      const retryAfter = Math.ceil((entry.windowStart + windowMs - now) / 1000);
+      res.set('Retry-After', String(retryAfter));
+      return res.status(429).json({ error: 'Too many requests. Please slow down and retry.' });
+    }
+    next();
+  };
+}
