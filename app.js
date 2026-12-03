@@ -105,6 +105,20 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
   app.use(express.json());
   app.use(rateLimiter(rateLimit));
 
+  // --- Helpers -----------------------------------------------------------
+
+  /** Build the public short URL for a code from the incoming request. */
+  const shortUrlFor = (req, code) => `${req.protocol}://${req.get('host')}/${code}`;
+
+  /** Shape of a link row as returned by the API. */
+  const linkView = (req, row, clicks = 0) => ({
+    code: row.code,
+    url: row.url,
+    shortUrl: shortUrlFor(req, row.code),
+    clicks,
+    createdAt: row.created_at,
+  });
+
   return { app, db };
 }
 
