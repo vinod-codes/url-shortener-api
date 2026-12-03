@@ -33,3 +33,17 @@ function randomCode(length = CODE_LENGTH) {
   }
   return code;
 }
+
+/** True only for strings that parse as an http:// or https:// URL. */
+function isValidUrl(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_URL_LENGTH) {
+    return false;
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false; // Not a parseable URL at all.
+  }
+  return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+}
