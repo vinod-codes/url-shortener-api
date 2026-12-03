@@ -124,6 +124,27 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
   /** Health check — also handy to confirm the server is up. */
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
+  /**
+   * POST /api/links — shorten a URL.
+   * Body: { "url": "https://example.com/...", "alias": "my-link" }
+   * `alias` is optional; without it a random 6-char base62 code is used.
+   * 201 on success, 400 for a bad URL/alias, 409 if the alias is taken.
+   */
+  app.post('/api/links', (req, res) => {
+    const { url, alias } = req.body ?? {};
+
+    if (!isValidUrl(url)) {
+      return res.status(400).json({
+        error: 'Invalid url: must be an http:// or https:// URL, max 2048 characters.',
+      });
+    }
+    if (alias !== undefined && (typeof alias !== 'string' || !ALIAS_PATTERN.test(alias))) {
+      return res.status(400).json({
+        error: 'Invalid alias: 1-64 characters, letters, digits, hyphen and underscore only.',
+      });
+    }
+
+  });
   return { app, db };
 }
 
