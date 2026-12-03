@@ -97,3 +97,15 @@ function rateLimiter({ windowMs = 60_000, max = 30 } = {}) {
     next();
   };
 }
+
+function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
+  const db = createDatabase(dbPath);
+  const app = express();
+
+  app.use(express.json());
+  app.use(rateLimiter(rateLimit));
+
+  return { app, db };
+}
+
+module.exports = { createApp, randomCode, isValidUrl };
