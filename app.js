@@ -158,6 +158,20 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
       return res.status(201).json(linkView(req, row));
     }
 
+    // Random code: retry a few times in the (very unlikely) event of a
+    // collision with an existing code, then give up honestly.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = randomCode();
+      try {
+        db.prepare('INSERT INTO links (code, url) VALUES (?, ?)').run(code, url);
+        const row = db.prepare('SELECT code, url, created_at FROM links WHERE code = ?').get(code);
+        return res.status(201).json(linkView(req, row));
+      } catch (err) {
+        if (err.code === 'ERR_SQLITE_ERROR' && String(err.message).includes('UNIQUE')) continue;
+        throw err;
+      }
+    }
+    return res.status(500).json({ error: 'Could not generate a unique code, please try again.' });
   });
   return { app, db };
 }
