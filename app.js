@@ -119,6 +119,11 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
     createdAt: row.created_at,
   });
 
+  // --- Routes ------------------------------------------------------------
+
+  /** Health check — also handy to confirm the server is up. */
+  app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
   return { app, db };
 }
 
