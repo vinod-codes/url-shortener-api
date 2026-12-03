@@ -144,6 +144,20 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
       });
     }
 
+    // Custom alias: one attempt, a clash is the caller's problem (409).
+    if (alias) {
+      try {
+        db.prepare('INSERT INTO links (code, url) VALUES (?, ?)').run(alias, url);
+      } catch (err) {
+        if (err.code === 'ERR_SQLITE_ERROR' && String(err.message).includes('UNIQUE')) {
+          return res.status(409).json({ error: `Alias "${alias}" is already taken.` });
+        }
+        throw err;
+      }
+      const row = db.prepare('SELECT code, url, created_at FROM links WHERE code = ?').get(alias);
+      return res.status(201).json(linkView(req, row));
+    }
+
   });
   return { app, db };
 }
