@@ -1,0 +1,26 @@
+'use strict';
+/**
+ * URL Shortener API — application factory.
+ *
+ * Stack: Node.js + Express + SQLite (built-in `node:sqlite`, no native
+ * modules). The database is a single file (`urls.db` by default) with two
+ * tables:
+ *
+ *   links  — one row per shortened link (code, original URL, created time)
+ *   clicks — one row per redirect, storing when it happened and the
+ *            visitor's User-Agent string, so stats can be grouped by day.
+ *
+ * `createApp()` returns a ready-to-use Express app plus the database handle.
+ * Tests pass `dbPath: ':memory:'` to get a throwaway in-memory database.
+ */
+
+const express = require('express');
+const { DatabaseSync } = require('node:sqlite');
+const crypto = require('node:crypto');
+
+const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const CODE_LENGTH = 6;
+const MAX_URL_LENGTH = 2048;
+// Only these characters are allowed in a custom alias: letters, digits,
+// hyphen and underscore. Anything else is rejected with a 400.
+const ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
