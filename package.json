@@ -1,0 +1,1 @@
+{"dependencies":{"express":"^4.21.2"},"description":"A URL shortener with click analytics — Node.js, Express and SQLite (node:sqlite).","engines":{"node":">=22.5"},"license":"MIT","main":"server.js","name":"url-shortener-api","scripts":{"start":"node server.js","test":"node --test tests/api.test.js"},"version":"1.0.0"}
