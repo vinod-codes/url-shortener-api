@@ -47,3 +47,27 @@ function isValidUrl(value) {
   }
   return parsed.protocol === 'http:' || parsed.protocol === 'https:';
 }
+
+/**
+ * Create the tables if they do not exist yet. `datetime('now')` stores UTC
+ * timestamps as "YYYY-MM-DD HH:MM:SS" text, which sorts correctly and makes
+ * the per-day grouping in the stats endpoint a simple substring.
+ */
+function createDatabase(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS links (
+      code       TEXT PRIMARY KEY,
+      url        TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS clicks (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      code       TEXT NOT NULL REFERENCES links(code),
+      user_agent TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_clicks_code ON clicks(code);
+  `);
+  return db;
+}
