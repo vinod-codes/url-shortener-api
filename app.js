@@ -173,6 +173,24 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
     }
     return res.status(500).json({ error: 'Could not generate a unique code, please try again.' });
   });
+
+  /**
+   * GET /api/links — list every link with its click count, newest first.
+   * The LEFT JOIN keeps links with zero clicks in the list (count = 0).
+   */
+  app.get('/api/links', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT l.code, l.url, l.created_at, COUNT(c.id) AS clicks
+         FROM links l
+         LEFT JOIN clicks c ON c.code = l.code
+         GROUP BY l.code
+         ORDER BY l.rowid DESC`
+      )
+      .all();
+    res.json(rows.map((row) => linkView(req, row, row.clicks)));
+  });
+
   return { app, db };
 }
 
