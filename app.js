@@ -24,3 +24,12 @@ const MAX_URL_LENGTH = 2048;
 // Only these characters are allowed in a custom alias: letters, digits,
 // hyphen and underscore. Anything else is rejected with a 400.
 const ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Return a random base62 string, e.g. "aB3xY9". */
+function randomCode(length = CODE_LENGTH) {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += BASE62[crypto.randomInt(BASE62.length)];
+  }
+  return code;
+}
