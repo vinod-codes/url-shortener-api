@@ -74,12 +74,21 @@ function createDatabase(dbPath) {
 
 /**
  * In-memory rate limiter: at most `max` requests per `windowMs` per IP.
- * Counters live in a Map and are reset when the window rolls over, so no
- * cleanup job is needed. Over the limit -> 429 with a Retry-After header
- * (in seconds) telling the client when it may try again.
+ * Counters live in a Map and are reset when the window rolls over. A
+ * periodic sweep evicts entries whose window has passed, so the Map
+ * cannot grow forever with one stale entry per IP ever seen. Over the
+ * limit -> 429 with a Retry-After header (in seconds) telling the
+ * client when it may try again.
  */
 function rateLimiter({ windowMs = 60_000, max = 30 } = {}) {
   const hits = new Map(); // ip -> { count, windowStart }
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [ip, entry] of hits) {
+      if (now - entry.windowStart >= windowMs) hits.delete(ip);
+    }
+  }, windowMs);
+  sweep.unref(); // never keep the process alive just for cleanup
   return (req, res, next) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
@@ -189,6 +198,58 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
       )
       .all();
     res.json(rows.map((row) => linkView(req, row, row.clicks)));
+  });
+
+  /**
+   * GET /api/links/:code/stats — total clicks plus clicks grouped by day.
+   * 404 if the code does not exist.
+   */
+  app.get('/api/links/:code/stats', (req, res) => {
+    const link = db.prepare('SELECT code, url, created_at FROM links WHERE code = ?').get(req.params.code);
+    if (!link) return res.status(404).json({ error: `No link found for code "${req.params.code}".` });
+
+    const total = db
+      .prepare('SELECT COUNT(*) AS n FROM clicks WHERE code = ?')
+      .get(req.params.code).n;
+    // created_at is "YYYY-MM-DD HH:MM:SS", so its first 10 chars are the day.
+    const byDay = db
+      .prepare(
+        `SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS clicks
+         FROM clicks WHERE code = ?
+         GROUP BY day ORDER BY day`
+      )
+      .all(req.params.code);
+
+    res.json({ ...linkView(req, link, total), totalClicks: total, clicksByDay: byDay });
+  });
+
+  /**
+   * GET /:code — the actual short link. Records the click (timestamp +
+   * User-Agent) and then sends a 302 redirect to the original URL.
+   * 404 if the code does not exist. Defined last so it cannot shadow the
+   * /api/... routes above.
+   */
+  app.get('/:code', (req, res) => {
+    const link = db.prepare('SELECT url FROM links WHERE code = ?').get(req.params.code);
+    if (!link) return res.status(404).json({ error: `No link found for code "${req.params.code}".` });
+
+    db.prepare('INSERT INTO clicks (code, user_agent) VALUES (?, ?)').run(
+      req.params.code,
+      req.get('user-agent') || null
+    );
+    return res.redirect(302, link.url);
+  });
+
+  // --- Error handling ----------------------------------------------------
+  // express.json() rejects malformed JSON; turn that into a clean 400
+  // instead of Express's default HTML error page.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Invalid JSON in request body.' });
+    }
+    console.error(err);
+    return res.status(500).json({ error: 'Internal server error.' });
   });
 
   return { app, db };

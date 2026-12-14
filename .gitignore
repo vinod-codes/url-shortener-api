@@ -2,3 +2,7 @@ node_modules/
 *.db
 *.db-journal
 .env
+
+# Secrets / environment (never commit real credentials)
+.env.*
+!.env.example
