@@ -1,0 +1,147 @@
+'use strict';
+/**
+ * Tests for the URL Shortener API — run with `npm test` (node --test).
+ *
+ * Each test file gets a fresh app backed by an in-memory SQLite database,
+ * listening on a random port. `fetch` is Node's built-in HTTP client.
+ * The rate-limit test uses its own app instance so its 31 requests do not
+ * eat into the shared test server's 30-requests-per-minute budget.
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { createApp } = require('../app');
+
+let server;
+let baseUrl;
+
+before(async () => {
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  // Keep the handle so the database can be closed after the run.
+  globalThis.__db = db;
+  await new Promise((resolve) => {
+    server = app.listen(0, () => {
+      baseUrl = `http://127.0.0.1:${server.address().port}`;
+      resolve();
+    });
+  });
+});
+
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  globalThis.__db.close();
+});
+
+/** Small wrapper: JSON POST returning { status, body }. */
+async function postJson(path, payload, headers = {}) {
+  const res = await fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(payload),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+test('create -> redirect -> stats flow', async () => {
+  // 1. Create a short link.
+  const { status, body } = await postJson('/api/links', { url: 'https://example.com/some/long/page' });
+  assert.equal(status, 201);
+  assert.match(body.code, /^[A-Za-z0-9]{6}$/); // random base62, 6 chars
+  assert.equal(body.url, 'https://example.com/some/long/page');
+  assert.equal(body.shortUrl, `${baseUrl}/${body.code}`);
+  assert.equal(body.clicks, 0);
+
+  // 2. Follow it: expect a 302 to the original URL (fetch with manual
+  //    redirect so we can inspect the response instead of following it).
+  const redirect = await fetch(`${baseUrl}/${body.code}`, { redirect: 'manual' });
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('location'), 'https://example.com/some/long/page');
+
+  // 3. Stats now show the one recorded click, grouped under today's date.
+  const statsRes = await fetch(`${baseUrl}/api/links/${body.code}/stats`);
+  assert.equal(statsRes.status, 200);
+  const stats = await statsRes.json();
+  assert.equal(stats.totalClicks, 1);
+  assert.equal(stats.clicksByDay.length, 1);
+  assert.equal(stats.clicksByDay[0].clicks, 1);
+  assert.match(stats.clicksByDay[0].day, /^\d{4}-\d{2}-\d{2}$/);
+
+  // 4. The list endpoint includes the link with its click count.
+  const list = await (await fetch(`${baseUrl}/api/links`)).json();
+  const found = list.find((l) => l.code === body.code);
+  assert.ok(found, 'created link appears in GET /api/links');
+  assert.equal(found.clicks, 1);
+});
+
+test('custom alias works and is returned in the response', async () => {
+  const { status, body } = await postJson('/api/links', {
+    url: 'https://example.com/docs',
+    alias: 'my-docs',
+  });
+  assert.equal(status, 201);
+  assert.equal(body.code, 'my-docs');
+  assert.equal(body.shortUrl, `${baseUrl}/my-docs`);
+});
+
+test('invalid URL is rejected with 400', async () => {
+  const badUrls = [
+    'not-a-url',
+    'ftp://example.com/file', // wrong scheme
+    'javascript:alert(1)', // dangerous scheme
+    '', // empty
+    `https://example.com/${'a'.repeat(2048)}`, // over the 2048-char limit
+  ];
+  for (const url of badUrls) {
+    const { status, body } = await postJson('/api/links', { url });
+    assert.equal(status, 400, `expected 400 for ${JSON.stringify(url).slice(0, 60)}`);
+    assert.ok(body.error, 'error message present');
+  }
+
+  // A bad alias format is a 400 too.
+  const badAlias = await postJson('/api/links', { url: 'https://example.com', alias: 'has spaces!' });
+  assert.equal(badAlias.status, 400);
+});
+
+test('duplicate alias returns 409', async () => {
+  const first = await postJson('/api/links', { url: 'https://example.com/one', alias: 'dup-alias' });
+  assert.equal(first.status, 201);
+
+  const second = await postJson('/api/links', { url: 'https://example.com/two', alias: 'dup-alias' });
+  assert.equal(second.status, 409);
+  assert.match(second.body.error, /already taken/);
+});
+
+test('unknown code returns 404', async () => {
+  const redirect = await fetch(`${baseUrl}/nope99`, { redirect: 'manual' });
+  assert.equal(redirect.status, 404);
+
+  const stats = await fetch(`${baseUrl}/api/links/nope99/stats`);
+  assert.equal(stats.status, 404);
+});
+
+test('rate limit trips after 30 requests per minute', async () => {
+  // Fresh app, so the counter starts at zero for this test.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const url = `http://127.0.0.1:${srv.address().port}/api/links`;
+  try {
+    let saw429 = false;
+    for (let i = 0; i < 31; i++) {
+      const res = await fetch(url);
+      if (res.status === 429) {
+        saw429 = true;
+        assert.ok(res.headers.get('retry-after'), '429 carries a Retry-After header');
+        assert.match(res.headers.get('retry-after'), /^\d+$/);
+        const body = await res.json();
+        assert.ok(body.error);
+      } else {
+        assert.equal(res.status, 200);
+      }
+    }
+    assert.ok(saw429, 'the 31st request within a minute should be rate limited');
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
