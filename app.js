@@ -24,6 +24,12 @@ const MAX_URL_LENGTH = 2048;
 // Only these characters are allowed in a custom alias: letters, digits,
 // hyphen and underscore. Anything else is rejected with a 400.
 const ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+// Aliases that would collide with this app's own routes. "health" is the
+// health-check endpoint, matched before the /:code redirect route, so a
+// link with that alias could be created but would never redirect.
+// Express matches routes case-insensitively by default, so the check
+// below lowercases the alias: "Health" collides just like "health".
+const RESERVED_ALIASES = new Set(['health']);
 
 /** Return a random base62 string, e.g. "aB3xY9". */
 function randomCode(length = CODE_LENGTH) {
@@ -150,6 +156,11 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
     if (alias !== undefined && (typeof alias !== 'string' || !ALIAS_PATTERN.test(alias))) {
       return res.status(400).json({
         error: 'Invalid alias: 1-64 characters, letters, digits, hyphen and underscore only.',
+      });
+    }
+    if (alias !== undefined && RESERVED_ALIASES.has(alias.toLowerCase())) {
+      return res.status(400).json({
+        error: `Alias "${alias}" is reserved by this service and cannot be used.`,
       });
     }
 
