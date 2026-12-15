@@ -101,6 +101,36 @@ test('invalid URL is rejected with 400', async () => {
   assert.equal(badAlias.status, 400);
 });
 
+test('reserved alias "health" is rejected and the health route still works', async () => {
+  // "health" matches GET /health before the /:code redirect route, so a
+  // link with that alias would never redirect. Creating one must fail.
+  const { status, body } = await postJson('/api/links', {
+    url: 'https://example.com/health-page',
+    alias: 'health',
+  });
+  assert.equal(status, 400);
+  assert.match(body.error, /reserved/);
+
+  // The health endpoint itself is unaffected.
+  const health = await fetch(`${baseUrl}/health`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok' });
+
+  // Express routing is case-insensitive by default, so "Health" would
+  // also land on the health route instead of redirecting. It is
+  // reserved too.
+  const caps = await postJson('/api/links', { url: 'https://example.com/caps', alias: 'Health' });
+  assert.equal(caps.status, 400);
+  assert.match(caps.body.error, /reserved/);
+
+  // An unrelated alias still works end to end.
+  const ok = await postJson('/api/links', { url: 'https://example.com/caps', alias: 'caps-page' });
+  assert.equal(ok.status, 201);
+  const redirect = await fetch(`${baseUrl}/caps-page`, { redirect: 'manual' });
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('location'), 'https://example.com/caps');
+});
+
 test('duplicate alias returns 409', async () => {
   const first = await postJson('/api/links', { url: 'https://example.com/one', alias: 'dup-alias' });
   assert.equal(first.status, 201);
