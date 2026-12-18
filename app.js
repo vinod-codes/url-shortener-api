@@ -51,7 +51,11 @@ function isValidUrl(value) {
   } catch {
     return false; // Not a parseable URL at all.
   }
-  return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  // Reject URLs with embedded credentials (https://user:pass@host/...):
+  // the stored URL is shown in the link list and stats, so a password in
+  // it would be exposed to anyone who can view those.
+  return parsed.username === '' && parsed.password === '';
 }
 
 /**
