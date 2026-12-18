@@ -175,3 +175,15 @@ test('rate limit trips after 30 requests per minute', async () => {
     db.close();
   }
 });
+
+test('URLs with embedded credentials are rejected', async () => {
+  for (const url of [
+    'https://user:secret@example.com/page',
+    'https://user@example.com/page',
+  ]) {
+    const res = await postJson('/api/links', { url });
+    assert.equal(res.status, 400, `${url} should be rejected`);
+  }
+  const ok = await postJson('/api/links', { url: 'https://example.com/page?next=/home' });
+  assert.equal(ok.status, 201);
+});
