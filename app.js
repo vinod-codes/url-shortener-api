@@ -150,7 +150,11 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
    * 201 on success, 400 for a bad URL/alias, 409 if the alias is taken.
    */
   app.post('/api/links', (req, res) => {
-    const { url, alias } = req.body ?? {};
+    const { alias } = req.body ?? {};
+    // Trim stray spaces from a pasted URL before validating/storing:
+    // the URL parser tolerates padding, but storing it verbatim would
+    // put spaces in the list/stats output and the redirect Location.
+    const url = typeof req.body?.url === 'string' ? req.body.url.trim() : req.body?.url;
 
     if (!isValidUrl(url)) {
       return res.status(400).json({
