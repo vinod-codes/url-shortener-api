@@ -176,6 +176,15 @@ test('rate limit trips after 30 requests per minute', async () => {
   }
 });
 
+test('a pasted URL with stray spaces is stored trimmed', async () => {
+  const created = await postJson('/api/links', { url: '  https://example.com/padded  ' });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.url, 'https://example.com/padded');
+  const redirect = await fetch(`${baseUrl}/${created.body.code}`, { redirect: 'manual' });
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('location'), 'https://example.com/padded');
+});
+
 test('URLs with embedded credentials are rejected', async () => {
   for (const url of [
     'https://user:secret@example.com/page',
