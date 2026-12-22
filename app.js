@@ -150,7 +150,14 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
    * 201 on success, 400 for a bad URL/alias, 409 if the alias is taken.
    */
   app.post('/api/links', (req, res) => {
-    const { alias } = req.body ?? {};
+    // A blank alias means "no alias" (forms often send the empty optional
+    // field), and stray spaces around a pasted alias are trimmed like the
+    // URL's, instead of failing the alias pattern.
+    const rawAlias = req.body?.alias;
+    const alias =
+      typeof rawAlias === 'string' && rawAlias.trim() === '' ? undefined
+      : typeof rawAlias === 'string' ? rawAlias.trim()
+      : rawAlias;
     // Trim stray spaces from a pasted URL before validating/storing:
     // the URL parser tolerates padding, but storing it verbatim would
     // put spaces in the list/stats output and the redirect Location.
