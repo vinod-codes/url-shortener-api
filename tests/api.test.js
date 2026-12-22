@@ -196,3 +196,20 @@ test('URLs with embedded credentials are rejected', async () => {
   const ok = await postJson('/api/links', { url: 'https://example.com/page?next=/home' });
   assert.equal(ok.status, 201);
 });
+
+test('a blank alias means no alias, and a padded alias is stored trimmed', async () => {
+  // Forms often send the empty optional alias field; that must create a
+  // random code, not fail the alias pattern with a 400.
+  for (const alias of ['', '   ']) {
+    const created = await postJson('/api/links', { url: 'https://example.com/blank-alias', alias });
+    assert.equal(created.status, 201, `blank alias ${JSON.stringify(alias)} should be accepted`);
+    assert.match(created.body.code, /^[A-Za-z0-9]{6}$/);
+  }
+  // Stray spaces around a pasted alias are trimmed, like the URL's.
+  const padded = await postJson('/api/links', { url: 'https://example.com/padded-alias', alias: '  padded-alias  ' });
+  assert.equal(padded.status, 201);
+  assert.equal(padded.body.code, 'padded-alias');
+  const redirect = await fetch(`${baseUrl}/padded-alias`, { redirect: 'manual' });
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('location'), 'https://example.com/padded-alias');
+});
