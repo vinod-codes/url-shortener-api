@@ -151,11 +151,12 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
    */
   app.post('/api/links', (req, res) => {
     // A blank alias means "no alias" (forms often send the empty optional
-    // field), and stray spaces around a pasted alias are trimmed like the
-    // URL's, instead of failing the alias pattern.
+    // field, and JSON clients send null for it), and stray spaces around
+    // a pasted alias are trimmed like the URL's, instead of failing the
+    // alias pattern.
     const rawAlias = req.body?.alias;
     const alias =
-      typeof rawAlias === 'string' && rawAlias.trim() === '' ? undefined
+      rawAlias === null || (typeof rawAlias === 'string' && rawAlias.trim() === '') ? undefined
       : typeof rawAlias === 'string' ? rawAlias.trim()
       : rawAlias;
     // Trim stray spaces from a pasted URL before validating/storing:
