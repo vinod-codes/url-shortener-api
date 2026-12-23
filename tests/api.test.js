@@ -213,3 +213,34 @@ test('a blank alias means no alias, and a padded alias is stored trimmed', async
   assert.equal(redirect.status, 302);
   assert.equal(redirect.headers.get('location'), 'https://example.com/padded-alias');
 });
+
+test('a null alias means no alias, other non-string aliases still fail', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const post = async (body) => {
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    // JSON clients send null for an empty optional field; like a blank
+    // string, that must create a random code instead of a 400.
+    const created = await post({ url: 'https://example.com/null-alias', alias: null });
+    assert.equal(created.status, 201);
+    assert.match(created.body.code, /^[A-Za-z0-9]{6}$/);
+    // Genuinely wrong types are still rejected.
+    for (const alias of [123, false]) {
+      const res = await post({ url: 'https://example.com/bad-alias', alias });
+      assert.equal(res.status, 400, `alias ${JSON.stringify(alias)} should be rejected`);
+    }
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
