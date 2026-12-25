@@ -2,7 +2,7 @@
 
 A small URL shortener with click analytics — turn any long link into a short one, redirect visitors, and see how much traffic each link gets.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 22+](https://img.shields.io/badge/Node-22%2B-339933) ![Express](https://img.shields.io/badge/Express-4-000000) ![Tests: 11 passing](https://img.shields.io/badge/tests-11%20passing-brightgreen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Node 22+](https://img.shields.io/badge/Node-22%2B-339933) ![Express](https://img.shields.io/badge/Express-4-000000) ![Tests: 12 passing](https://img.shields.io/badge/tests-12%20passing-brightgreen)
 
 ```text
 $ curl -X POST http://localhost:3000/api/links \
@@ -91,7 +91,7 @@ url-shortener-api/
 ├── app.js            # routes, validation, rate limiter, SQLite schema
 ├── server.js         # entry point: listen on $PORT, graceful shutdown
 ├── tests/
-│   └── api.test.js   # 11 end-to-end tests (in-memory DB, random port)
+│   └── api.test.js   # 12 end-to-end tests (in-memory DB, random port)
 ├── package.json
 └── package-lock.json
 ```
@@ -102,7 +102,7 @@ url-shortener-api/
 npm test
 ```
 
-11 tests, all passing (verified 23 Dec 2026): create → redirect → stats flow; custom alias; invalid URL rejected with 400; the reserved alias `health` (any casing) is rejected so it cannot shadow the health-check route; duplicate alias returns 409; unknown code returns 404; rate limit trips after 30 requests per minute; URLs with embedded credentials (`https://user:pass@host/`) are rejected so passwords are never stored or shown in stats; a pasted URL with stray spaces is stored trimmed, so the redirect Location carries no padding; a blank or null alias means no alias (random code) and a padded alias is stored trimmed. Tests use an in-memory database and a server on a random port.
+12 tests, all passing (verified 25 Dec 2026): create → redirect → stats flow; custom alias; invalid URL rejected with 400; the reserved alias `health` (any casing) is rejected so it cannot shadow the health-check route; duplicate alias returns 409; unknown code returns 404; rate limit trips after 30 requests per minute; URLs with embedded credentials (`https://user:pass@host/`) are rejected so passwords are never stored or shown in stats; a pasted URL with stray spaces is stored trimmed, so the redirect Location carries no padding; a blank or null alias means no alias (random code) and a padded alias is stored trimmed; a code pasted with stray spaces still redirects and reports stats. Tests use an in-memory database and a server on a random port.
 
 ## Limits
 

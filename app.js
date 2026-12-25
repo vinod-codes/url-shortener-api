@@ -232,12 +232,15 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
    * 404 if the code does not exist.
    */
   app.get('/api/links/:code/stats', (req, res) => {
-    const link = db.prepare('SELECT code, url, created_at FROM links WHERE code = ?').get(req.params.code);
+    // Codes are stored trimmed (see alias handling on create), so a code
+    // pasted with stray spaces (%20code%20) is trimmed before lookup too.
+    const code = req.params.code.trim();
+    const link = db.prepare('SELECT code, url, created_at FROM links WHERE code = ?').get(code);
     if (!link) return res.status(404).json({ error: `No link found for code "${req.params.code}".` });
 
     const total = db
       .prepare('SELECT COUNT(*) AS n FROM clicks WHERE code = ?')
-      .get(req.params.code).n;
+      .get(code).n;
     // created_at is "YYYY-MM-DD HH:MM:SS", so its first 10 chars are the day.
     const byDay = db
       .prepare(
@@ -245,7 +248,7 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
          FROM clicks WHERE code = ?
          GROUP BY day ORDER BY day`
       )
-      .all(req.params.code);
+      .all(code);
 
     res.json({ ...linkView(req, link, total), totalClicks: total, clicksByDay: byDay });
   });
@@ -257,11 +260,12 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
    * /api/... routes above.
    */
   app.get('/:code', (req, res) => {
-    const link = db.prepare('SELECT url FROM links WHERE code = ?').get(req.params.code);
+    const code = req.params.code.trim(); // see stats route: stored codes are trimmed
+    const link = db.prepare('SELECT url FROM links WHERE code = ?').get(code);
     if (!link) return res.status(404).json({ error: `No link found for code "${req.params.code}".` });
 
     db.prepare('INSERT INTO clicks (code, user_agent) VALUES (?, ?)').run(
-      req.params.code,
+      code,
       req.get('user-agent') || null
     );
     return res.redirect(302, link.url);
