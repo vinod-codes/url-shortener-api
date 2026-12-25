@@ -244,3 +244,31 @@ test('a null alias means no alias, other non-string aliases still fail', async (
     db.close();
   }
 });
+
+test('a code pasted with stray spaces still redirects and reports stats', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const created = await fetch(`${origin}/api/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/padded-code', alias: 'padded-code' }),
+    });
+    assert.equal(created.status, 201);
+    const redirect = await fetch(`${origin}/%20padded-code%20`, { redirect: 'manual' });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get('location'), 'https://example.com/padded-code');
+    const stats = await fetch(`${origin}/api/links/%20padded-code%20/stats`);
+    assert.equal(stats.status, 200);
+    const body = await stats.json();
+    assert.equal(body.code, 'padded-code');
+    assert.equal(body.totalClicks, 1);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
