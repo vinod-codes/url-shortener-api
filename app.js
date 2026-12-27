@@ -21,6 +21,9 @@ const crypto = require('node:crypto');
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const CODE_LENGTH = 6;
 const MAX_URL_LENGTH = 2048;
+// Real User-Agent strings are well under this; cap what is stored per
+// click so a crafted header cannot bloat the clicks table.
+const MAX_USER_AGENT_LENGTH = 512;
 // Only these characters are allowed in a custom alias: letters, digits,
 // hyphen and underscore. Anything else is rejected with a 400.
 const ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
@@ -266,7 +269,7 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
 
     db.prepare('INSERT INTO clicks (code, user_agent) VALUES (?, ?)').run(
       code,
-      req.get('user-agent') || null
+      (req.get('user-agent') || '').slice(0, MAX_USER_AGENT_LENGTH) || null
     );
     return res.redirect(302, link.url);
   });
