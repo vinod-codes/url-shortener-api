@@ -272,3 +272,30 @@ test('a code pasted with stray spaces still redirects and reports stats', async 
     db.close();
   }
 });
+
+test('an over-long User-Agent is capped before it is stored with the click', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const created = await fetch(`${origin}/api/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/ua-cap', alias: 'ua-cap' }),
+    });
+    assert.equal(created.status, 201);
+    const redirect = await fetch(`${origin}/ua-cap`, {
+      redirect: 'manual',
+      headers: { 'User-Agent': 'x'.repeat(2000) },
+    });
+    assert.equal(redirect.status, 302);
+    const row = db.prepare('SELECT user_agent FROM clicks WHERE code = ?').get('ua-cap');
+    assert.equal(row.user_agent.length, 512);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
