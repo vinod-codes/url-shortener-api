@@ -48,6 +48,12 @@ function isValidUrl(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > MAX_URL_LENGTH) {
     return false;
   }
+  // The URL parser silently strips tabs/newlines and tolerates spaces,
+  // but the raw string is what gets stored and later sent as the
+  // redirect Location header — an embedded newline there is invalid
+  // (and a header-injection risk). Reject any whitespace/control
+  // character inside the URL; callers trim stray padding first.
+  if (/[\s\u0000-\u001f\u007f]/.test(value)) return false;
   let parsed;
   try {
     parsed = new URL(value);
