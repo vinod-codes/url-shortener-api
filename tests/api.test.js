@@ -299,3 +299,37 @@ test('an over-long User-Agent is capped before it is stored with the click', asy
     db.close();
   }
 });
+
+test('URLs with embedded whitespace or control characters are rejected', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  const post = (url) => fetch(`${origin}/api/links`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  try {
+    // The parser would strip/tolerate these, but the raw string is what
+    // would be stored and sent back as the redirect Location header.
+    for (const bad of [
+      'https://example.com/a b',
+      'https://example.com/a\tb',
+      'https://example.com/a\nb',
+      'https://exam ple.com/',
+    ]) {
+      const res = await post(bad);
+      assert.equal(res.status, 400, `should reject ${JSON.stringify(bad)}`);
+    }
+    // A normal URL (and one with stray outer padding, which is trimmed
+    // before validation) still works.
+    assert.equal((await post('https://example.com/clean')).status, 201);
+    assert.equal((await post('  https://example.com/padded-ok  ')).status, 201);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
