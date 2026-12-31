@@ -333,3 +333,39 @@ test('URLs with embedded whitespace or control characters are rejected', async (
     db.close();
   }
 });
+
+test('URLs with characters that must be percent-encoded are rejected', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  const post = (url) => fetch(`${origin}/api/links`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  try {
+    // The parser normalises these in its own href, but the raw string
+    // would be stored and sent as the redirect Location header.
+    for (const bad of [
+      'https://example.com/a<b',
+      'https://example.com/a>b',
+      'https://example.com/a"b',
+      'https://example.com/a`b',
+      'https://example.com/a{b}',
+      'https://example.com/a|b',
+      'https://example.com/a^b',
+      'https:\\\\example.com\\page',
+    ]) {
+      const res = await post(bad);
+      assert.equal(res.status, 400, `should reject ${JSON.stringify(bad)}`);
+    }
+    // Ordinary punctuation that is valid unencoded still works.
+    assert.equal((await post('https://example.com/a-b_c.d~e?x=1&y=2#frag')).status, 201);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
