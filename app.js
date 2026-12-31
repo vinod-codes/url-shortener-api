@@ -54,6 +54,12 @@ function isValidUrl(value) {
   // (and a header-injection risk). Reject any whitespace/control
   // character inside the URL; callers trim stray padding first.
   if (/[\s\u0000-\u001f\u007f]/.test(value)) return false;
+  // Same reasoning for characters a URL must percent-encode (< > " ` { }
+  // | ^) and the backslash: the parser quietly normalises them in its
+  // own href, but the raw string is stored and sent as the redirect
+  // Location, where they are invalid. Reject instead of storing a
+  // redirect target that differs from what the parser understood.
+  if (/[<>"`{}|\\^]/.test(value)) return false;
   let parsed;
   try {
     parsed = new URL(value);
