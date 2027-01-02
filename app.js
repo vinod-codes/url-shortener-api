@@ -294,6 +294,11 @@ function createApp({ dbPath = 'urls.db', rateLimit = {} } = {}) {
     if (err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Invalid JSON in request body.' });
     }
+    // An oversize body is the client's mistake, not a server fault:
+    // answer 413 instead of falling through to the generic 500 below.
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Request body is too large.' });
+    }
     console.error(err);
     return res.status(500).json({ error: 'Internal server error.' });
   });
