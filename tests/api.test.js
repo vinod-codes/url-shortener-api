@@ -369,3 +369,31 @@ test('URLs with characters that must be percent-encoded are rejected', async () 
     db.close();
   }
 });
+
+test('an oversize request body returns 413, not 500', async () => {
+  // Fresh app, so this test does not spend the shared app's rate limit.
+  const { app, db } = createApp({ dbPath: ':memory:' });
+  const srv = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  const origin = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    // Well past express.json()'s default 100 KB limit.
+    const big = await fetch(`${origin}/api/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: `https://example.com/${'a'.repeat(200_000)}` }),
+    });
+    assert.equal(big.status, 413);
+    // A normal request still works afterwards.
+    const ok = await fetch(`${origin}/api/links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'https://example.com/after-big' }),
+    });
+    assert.equal(ok.status, 201);
+  } finally {
+    await new Promise((resolve) => srv.close(resolve));
+    db.close();
+  }
+});
